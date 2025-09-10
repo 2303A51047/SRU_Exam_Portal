@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Exam Portal — Demo</title>
+  <style>
+    :root{--bg:#f4f7fb;--card:#fff;--accent:#4f46e5;--muted:#6b7280}
+    body{font-family:Inter,system-ui,Segoe UI,Roboto,Arial;background:var(--bg);margin:0;padding:24px}
+    .container{max-width:1100px;margin:0 auto}
+    header{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+    h1{font-size:20px;margin:0}
+    .card{background:var(--card);border-radius:10px;padding:18px;box-shadow:0 6px 18px rgba(16,24,40,0.06);margin-bottom:18px}
+    .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+    label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+    input,select,textarea{width:100%;padding:8px;border:1px solid #e6e9ef;border-radius:6px}
+    button{background:var(--accent);color:#fff;padding:8px 12px;border:none;border-radius:8px;cursor:pointer}
+    .small{font-size:13px;color:var(--muted)}
+    .hidden{display:none}
+    nav button{margin-left:8px}
+    .list{list-style:none;padding:0;margin:0}
+    .list li{padding:10px;border-bottom:1px dashed #eef2ff}
+    .exam-row{display:flex;justify-content:space-between;align-items:center}
+    .timer{font-weight:700;color:#ef4444}
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:8px;border-bottom:1px solid #eef2ff;text-align:left}
+    .badge{background:#eef2ff;color:#1e293b;padding:4px 8px;border-radius:999px;font-size:12px}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Exam Portal Demo</h1>
+      <div>
+        <span id="currentUser" class="small">Not logged in</span>
+        <nav style="display:inline-block">
+          <button id="btnShowLogin">Login / Register</button>
+          <button id="btnShowAdmin">Admin</button>
+          <button id="btnShowReports">Reports</button>
+        </nav>
+      </div>
+    </header>
+
+    <!-- Login / Register -->
+    <section id="loginSection" class="card">
+      <h2>Student Login / Register</h2>
+      <div class="grid">
+        <div>
+          <label for="loginEmail">Email</label>
+          <input id="loginEmail" placeholder="student@example.com" />
+        </div>
+        <div>
+          <label for="loginPassword">Password</label>
+          <input id="loginPassword" type="password" placeholder="password" />
+        </div>
+      </div>
+      <div style="margin-top:12px">
+        <button id="btnLogin">Login</button>
+        <button id="btnRegister">Register (student)</button>
+        <button id="btnLogout" class="hidden">Logout</button>
+        <p class="small">Admin default credentials: <strong>admin@demo / admin</strong></p>
+      </div>
+    </section>
+
+    <!-- Admin: Create exam -->
+    <section id="adminSection" class="card hidden">
+      <h2>Admin - Create Exam</h2>
+      <div class="grid">
+        <div>
+          <label for="examTitle">Exam Title</label>
+          <input id="examTitle" placeholder="Midterm - Math" />
+        </div>
+        <div>
+          <label for="examDuration">Duration (minutes)</label>
+          <input id="examDuration" type="number" value="10" />
+        </div>
+      </div>
+      <div style="margin-top:12px">
+        <label for="questionText">Question (MCQ)</label>
+        <input id="questionText" placeholder="Question statement" />
+        <div class="grid" style="margin-top:8px">
+          <input id="optA" placeholder="Option A" />
+          <input id="optB" placeholder="Option B" />
+          <input id="optC" placeholder="Option C" />
+          <input id="optD" placeholder="Option D" />
+        </div>
+        <label for="correctOpt" style="margin-top:8px;display:block">Correct option (A/B/C/D)</label>
+        <input id="correctOpt" placeholder="A" />
+        <div style="margin-top:10px">
+          <button id="btnAddQuestion">Add question to buffer</button>
+          <button id="btnSaveExam">Save Exam</button>
+        </div>
+        <h4 style="margin-top:10px">Buffered Questions</h4>
+        <ul id="questionBuffer" class="list"></ul>
+      </div>
+    </section>
+
+    <!-- Student: Available Exams -->
+    <section id="examsSection" class="card hidden">
+      <h2>Available Exams</h2>
+      <div id="examsList"></div>
+    </section>
+
+    <!-- Taking exam -->
+    <section id="takeExamSection" class="card hidden">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <h2 id="takeExamTitle">Take Exam</h2>
+        <div class="timer">Time left: <span id="timeLeft">00:00</span></div>
+      </div>
+      <div id="questionArea"></div>
+      <div style="margin-top:12px">
+        <button id="btnSubmitExam">Submit Exam</button>
+      </div>
+    </section>
+
+    <!-- Reports -->
+    <section id="reportsSection" class="card hidden">
+      <h2>Reports</h2>
+      <div id="reportsArea"></div>
+    </section>
+
+    <footer class="small" style="margin-top:22px">Demo portal — stores data in browser <strong>localStorage</strong>. For production, connect to a real backend and apply security.</footer>
+  </div>
+
+  <script>
+    // --- Simple localStorage-backed data model ---
+    const DB = {
+      usersKey: 'exam_users',
+      examsKey: 'exam_exams',
+      attemptsKey: 'exam_attempts',
+      load(key){ return JSON.parse(localStorage.getItem(key)||'[]') },
+      save(key,data){ localStorage.setItem(key, JSON.stringify(data)) }
+    }
+
+    // Seed admin
+    (function seed(){
+      const users = DB.load(DB.usersKey);
+      if(!users.find(u=>u.email==='admin@demo')){
+        users.push({email:'admin@demo',password:'admin',role:'admin',name:'Administrator'})
+        DB.save(DB.usersKey,users)
+      }
+    })()
+
+    // UI elements
+    const loginSection = document.getElementById('loginSection')
+    const adminSection = document.getElementById('adminSection')
+    const examsSection = document.getElementById('examsSection')
+    const takeExamSection = document.getElementById('takeExamSection')
+    const reportsSection = document.getElementById('reportsSection')
+
+    const btnShowLogin = document.getElementById('btnShowLogin')
+    const btnShowAdmin = document.getElementById('btnShowAdmin')
+    const btnShowReports = document.getElementById('btnShowReports')
+    const btnLogin = document.getElementById('btnLogin')
+    const btnRegister = document.getElementById('btnRegister')
+    const btnLogout = document.getElementById('btnLogout')
+
+    const currentUserSpan = document.getElementById('currentUser')
+
+    let currentUser = null
+    let questionBuffer = []
+    let currentTimer = null
+    let currentAttempt = null
+
+    // --- Navigation ---
+    btnShowLogin.onclick = ()=>{ showSection('login') }
+    btnShowAdmin.onclick = ()=>{ showSection('admin') }
+    btnShowReports.onclick = ()=>{ showSection('reports') }
+
+    function showSection(name){
+      // hide all
+      [loginSection, adminSection, examsSection, takeExamSection, reportsSection].forEach(s=>s.classList.add('hidden'))
+      if(name==='login') loginSection.classList.remove('hidden')
+      if(name==='admin') {
+        if(!currentUser || currentUser.role!=='admin'){
+          alert('Only admin can access Admin section. Login as admin@demo / admin')
+          return showSection('login')
+        }
+        adminSection.classList.remove('hidden')
+      }
+      if(name==='exams') examsSection.classList.remove('hidden')
+      if(name==='take') takeExamSection.classList.remove('hidden')
+      if(name==='reports'){
+        if(!currentUser) { alert('Please login to view reports'); return showSection('login') }
+        reportsSection.classList.remove('hidden')
+        renderReports()
+      }
+    }
+
+    // --- Authentication ---
+    btnLogin.onclick = ()=>{
+      const email = document.getElementById('loginEmail').value.trim()
+      const pass = document.getElementById('loginPassword').value
+      const users = DB.load(DB.usersKey)
+      const found = users.find(u=>u.email===email && u.password===pass)
+      if(!found) return alert('Invalid credentials')
+      currentUser = found
+      currentUserSpan.textContent = `${currentUser.name||currentUser.email} (${currentUser.role||'student'})`
+      btnLogout.classList.remove('hidden')
+      loginSection.classList.add('hidden')
+      examsSection.classList.remove('hidden')
+      renderExams()
+    }
+
+    btnRegister.onclick = ()=>{
+      const email = document.getElementById('loginEmail').value.trim()
+      const pass = document.getElementById('loginPassword').value
+      if(!email || !pass) return alert('Enter email and password')
+      const users = DB.load(DB.usersKey)
+      if(users.find(u=>u.email===email)) return alert('User exists — try login')
+      const user = {email, password:pass, role:'student', name: email.split('@')[0]}
+      users.push(user); DB.save(DB.usersKey, users)
+      alert('Registered — now login')
+    }
+
+    btnLogout.onclick = ()=>{
+      currentUser = null
+      currentUserSpan.textContent = 'Not logged in'
+      btnLogout.classList.add('hidden')
+      showSection('login')
+    }
+
+    // --- Admin: create exam ---
+    document.getElementById('btnAddQuestion').onclick = ()=>{
+      const q = document.getElementById('questionText').value.trim();
+      const A = document.getElementById('optA').value.trim();
+      const B = document.getElementById('optB').value.trim();
+      const C = document.getElementById('optC').value.trim();
+      const D = document.getElementById('optD').value.trim();
+      const correct = (document.getElementById('correctOpt').value||'').trim().toUpperCase();
+      if(!q || !A || !B || !C || !D || !['A','B','C','D'].includes(correct)) return alert('Fill all fields and choose A/B/C/D')
+      questionBuffer.push({q,options:{A,B,C,D},correct})
+      renderBuffer()
+      // clear inputs
+      document.getElementById('questionText').value=''
+      document.getElementById('optA').value=''
+      document.getElementById('optB').value=''
+      document.getElementById('optC').value=''
+      document.getElementById('optD').value=''
+      document.getElementById('correctOpt').value=''
+    }
+
+    function renderBuffer(){
+      const ul = document.getElementById('questionBuffer'); ul.innerHTML=''
+      questionBuffer.forEach((qq,i)=>{
+        const li = document.createElement('li')
+        li.innerHTML = `<div class="exam-row"><div><strong>Q${i+1}:</strong> ${qq.q} <span class="small">(Ans: ${qq.correct})</span></div><div><button data-i="${i}" class="removeQ">Remove</button></div></div>`
+        ul.appendChild(li)
+      })
+      ul.querySelectorAll('.removeQ').forEach(b=>b.onclick = e=>{ questionBuffer.splice(Number(e.target.dataset.i),1); renderBuffer() })
+    }
+
+    document.getElementById('btnSaveExam').onclick = ()=>{
+      const title = document.getElementById('examTitle').value.trim()
+      const duration = Number(document.getElementById('examDuration').value||10)
+      if(!title || questionBuffer.length===0) return alert('Add a title and at least one question')
+      const exams = DB.load(DB.examsKey)
+      const id = 'exam_'+Date.now()
+      exams.push({id,title,duration,questions:questionBuffer.slice(),createdBy:currentUser.email,createdAt:new Date().toISOString()})
+      DB.save(DB.examsKey,exams)
+      questionBuffer = []
+      renderBuffer()
+      alert('Exam saved')
+    }
+
+    // --- Exams listing for students ---
+    function renderExams(){
+      const exams = DB.load(DB.examsKey)
+      const container = document.getElementById('examsList'); container.innerHTML=''
+      if(exams.length===0) container.innerHTML = '<p class="small">No exams available. Admin can create exams.</p>'
+      exams.forEach(ex=>{
+        const card = document.createElement('div'); card.className='card';
+        card.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><div><h3 style="margin:0">${ex.title}</h3><p class="small">Duration: ${ex.duration} mins — Questions: ${ex.questions.length}</p></div><div><button data-id="${ex.id}" class="startExam">Start</button></div></div>`
+        container.appendChild(card)
+      })
+      container.querySelectorAll('.startExam').forEach(b=>b.onclick = e=>{
+        if(!currentUser) return alert('Please login as student to take exams')
+        const id = e.target.dataset.id
+        startExam(id)
+      })
+    }
+
+    // --- Start exam & timer ---
+    function startExam(examId){
+      const exams = DB.load(DB.examsKey)
+      const exam = exams.find(x=>x.id===examId)
+      if(!exam) return alert('Exam not found')
+      // create an attempt
+      const attempts = DB.load(DB.attemptsKey)
+      const attemptId = 'att_'+Date.now()
+      currentAttempt = {id:attemptId,examId:exam.id,user:currentUser.email,startAt:new Date().toISOString(),answers:{},status:'inprogress'}
+      attempts.push(currentAttempt); DB.save(DB.attemptsKey,attempts)
+      // render UI
+      document.getElementById('takeExamTitle').textContent = exam.title
+      const qArea = document.getElementById('questionArea'); qArea.innerHTML = ''
+      exam.questions.forEach((qq,i)=>{
+        const div = document.createElement('div'); div.style.marginBottom='12px'
+        div.innerHTML = `<div><strong>Q${i+1}.</strong> ${qq.q}</div>
+          <div style="margin-top:6px">
+            ${['A','B','C','D'].map(opt=>`<label style="display:block"><input type="radio" name="q${i}" value="${opt}" data-idx="${i}"> ${opt}. ${qq.options[opt]}</label>`).join('')}
+          </div>`
+        qArea.appendChild(div)
+      })
+      showSection('take')
+
+      // attach change listeners
+      qArea.querySelectorAll('input[type=radio]').forEach(r=>r.onchange = e=>{
+        currentAttempt.answers[e.target.dataset.idx] = e.target.value
+        saveAttempt(currentAttempt)
+      })
+
+      // start timer
+      startTimer(exam.duration*60, () => submitExam(true))
+    }
+
+    function saveAttempt(att){
+      const attempts = DB.load(DB.attemptsKey)
+      const idx = attempts.findIndex(a=>a.id===att.id)
+      if(idx>=0) attempts[idx] = att; else attempts.push(att)
+      DB.save(DB.attemptsKey,attempts)
+    }
+
+    // Timer utils
+    function startTimer(seconds, onExpire){
+      clearInterval(currentTimer)
+      let remaining = seconds
+      function tick(){
+        const mm = String(Math.floor(remaining/60)).padStart(2,'0')
+        const ss = String(remaining%60).padStart(2,'0')
+        document.getElementById('timeLeft').textContent = `${mm}:${ss}`
+        if(remaining<=0){ clearInterval(currentTimer); onExpire(); }
+        remaining--
+      }
+      tick(); currentTimer = setInterval(tick,1000)
+    }
+
+    document.getElementById('btnSubmitExam').onclick = ()=> submitExam(false)
+
+    function submitExam(auto=false){
+      if(!currentAttempt) return
+      if(!confirm(auto? 'Time is up — submit exam?':'Submit exam now?')) return
+      // grade
+      const attempts = DB.load(DB.attemptsKey)
+      const exams = DB.load(DB.examsKey)
+      const exam = exams.find(e=>e.id===currentAttempt.examId)
+      let correct=0
+      exam.questions.forEach((qq,i)=>{
+        const a = currentAttempt.answers[i]
+        if(a && a===qq.correct) correct++
+      })
+      const score = Math.round((correct/exam.questions.length)*100)
+      currentAttempt.status = 'submitted'
+      currentAttempt.submittedAt = new Date().toISOString()
+      currentAttempt.score = score
+      saveAttempt(currentAttempt)
+      clearInterval(currentTimer)
+      alert('Exam submitted. Score: '+score+'%')
+      currentAttempt = null
+      showSection('exams')
+      renderExams()
+    }
+
+    // --- Reports ---
+    function renderReports(){
+      const attempts = DB.load(DB.attemptsKey).filter(a=>a.user===currentUser.email || currentUser.role==='admin')
+      const exams = DB.load(DB.examsKey)
+      const area = document.getElementById('reportsArea'); area.innerHTML=''
+      if(attempts.length===0) area.innerHTML = '<p class="small">No attempts yet.</p>'
+      else{
+        const table = document.createElement('table')
+        table.innerHTML = `<thead><tr><th>Exam</th><th>User</th><th>Start</th><th>Submitted</th><th>Score</th></tr></thead>`
+        const tbody = document.createElement('tbody')
+        attempts.forEach(a=>{
+          const ex = exams.find(e=>e.id===a.examId)
+          const tr = document.createElement('tr')
+          tr.innerHTML = `<td>${ex?ex.title:'(deleted)'}</td><td>${a.user}</td><td>${new Date(a.startAt).toLocaleString()}</td><td>${a.submittedAt?new Date(a.submittedAt).toLocaleString():'-'}</td><td>${a.score!==undefined? a.score+'%':'in progress'}</td>`
+          tbody.appendChild(tr)
+        })
+        table.appendChild(tbody); area.appendChild(table)
+      }
+      // Admin: summary
+      if(currentUser.role==='admin'){
+        const allAttempts = DB.load(DB.attemptsKey)
+        const avg = allAttempts.length? Math.round(allAttempts.reduce((s,a)=>s+(a.score||0),0)/allAttempts.length):0
+        const div = document.createElement('div'); div.style.marginTop='12px'
+        div.innerHTML = `<p class="small">Total attempts: ${allAttempts.length} — Average score: ${avg}%</p>`
+        area.appendChild(div)
+      }
+    }
+
+    // On load: show login
+    showSection('login')
+    // keep exams list fresh
+    renderExams()
+  </script>
+</body>
+</html>
